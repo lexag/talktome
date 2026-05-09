@@ -46,6 +46,13 @@ const collapsibleAdminSections = {
     cardEl: document.getElementById('feeds-section-toggle')?.closest('.card'),
     headerEl: document.getElementById('feeds-section-toggle')?.closest('.card-header'),
   },
+  matrix: {
+    label: 'Matrix',
+    bodyEl: document.getElementById('user-matrix-section-body'),
+    buttonEl: document.getElementById('user-matrix-section-toggle'),
+    cardEl: document.getElementById('user-matrix-section-toggle')?.closest('.card'),
+    headerEl: document.getElementById('user-matrix-section-toggle')?.closest('.card-header'),
+  },
   conferences: {
     label: 'Conferences',
     bodyEl: document.getElementById('conferences-section-body'),
@@ -483,6 +490,20 @@ async function loadData() {
   const users       = await fetchJSON('/users');
   const conferences = await fetchJSON('/conferences');
   const feeds       = await fetchJSON('/feeds');
+  //const users = [
+  //    {name: "Alice", is_admin: false, is_superadmin: false, is_guest_profile:false, id: 0},
+  //    {name: "Bob",   is_admin: false, is_superadmin: false, is_guest_profile:false, id: 1},
+  //    {name: "Charlie Chaplin",   is_admin: false, is_superadmin: false, is_guest_profile:false, id: 2},
+  //    {name: "Dave",   is_admin: false, is_superadmin: false, is_guest_profile:false, id: 3},
+  //    {name: "Eeeeeeeeeeeeemil",   is_admin: false, is_superadmin: false, is_guest_profile:false, id: 4},
+  //    {name: "Felix", is_admin: false, is_superadmin: false, is_guest_profile:false, id: 5},
+  //    {name: "Gunilla",   is_admin: false, is_superadmin: false, is_guest_profile:false, id: 6},
+  //    {name: "Hjalmar",   is_admin: false, is_superadmin: false, is_guest_profile:false, id: 7},
+  //    {name: "Ingrid",   is_admin: false, is_superadmin: false, is_guest_profile:false, id: 8},
+  //    {name: "Johan",   is_admin: false, is_superadmin: false, is_guest_profile:false, id: 9},
+  //]
+  //const conferences = []
+  //const feeds = []
   await loadMdnsSettings();
   await loadMediaNetworkSettings();
   await loadRtcPortSettings();
@@ -491,9 +512,11 @@ async function loadData() {
   const userList   = document.getElementById('user-list');
   const confList   = document.getElementById('conf-list');
   const feedList   = document.getElementById('feed-list');
+  const matrixGrid = document.getElementById('user-matrix-grid');
   userList.innerHTML   = '';
   confList.innerHTML   = '';
   feedList.innerHTML   = '';
+  matrixGrid.innerHTML = '';
 
 
   for (const user of users) {
@@ -641,7 +664,152 @@ async function loadData() {
     confList.appendChild(li);
     await updateConferenceParticipantOptions(conf.id, users);
   }
+
+  let channels = await getAllChannels();
+
+  const matrix_top_row = document.createElement('div');
+  matrix_top_row.classList.add('matrix-row');
+  matrix_top_row.appendChild(document.createElement('div'));
+  for (const user of channels) {
+    const isSuperadmin = Boolean(user.is_superadmin);
+    const isGuestProfile = Boolean(user.is_guest_profile);
+    if (isSuperadmin) { continue; }
+    if (isGuestProfile) { continue; }
+    const safeName = escapeHtml(user.name);
+    matrix_top_row.innerHTML = matrix_top_row.innerHTML.concat(`<span class="vertical-name">${truncate(safeName)}</span>`)
+  }
+  matrixGrid.appendChild(matrix_top_row);
+  
+  for (const userX of channels) {
+    const safeName = escapeHtml(userX.name);
+    const isAdmin = Boolean(userX.is_admin);
+    const isSuperadmin = Boolean(userX.is_superadmin);
+    const isGuestProfile = Boolean(userX.is_guest_profile);
+    if (isSuperadmin) { continue; }
+    if (isGuestProfile) { continue; }
+    
+    const row = document.createElement('div');
+    row.classList.add('matrix-row');
+    row.innerHTML = `<p class="fixed-width-tile">${truncate(safeName)}</p>`
+    const tileRow = document.createElement('div');
+    tileRow.classList.add('matrix-tile-row');
+
+    for (const userY of channels) {
+      const isSuperadmin = Boolean(userY.is_superadmin);
+      const isGuestProfile = Boolean(userY.is_guest_profile);
+      if (isSuperadmin) { continue; }
+      if (isGuestProfile) { continue; }
+
+      const tile = document.createElement('div');
+      tile.id = `matrix-tile-${userX.id}-${userY.type}-${userY.id}`
+      tile.classList.add('matrix-tile');
+      tile.classList.add('card');
+      
+      if (userX.type == "user" && userY.type == "user") {
+        tile.setAttribute('onclick', `addTargetProgrammatic(${userX.id}, "${userY.type}", ${userY.id})`);
+        tile.setAttribute('oncontextmenu', `removeTarget(${userX.id}, "${userY.type}", '${userY.id}'); return false`)
+      }
+      else if (userX.type == "conference" && userY.type == "conference") {
+      }
+      else if (userX.type == "user" && userY.type == "conference") {
+        tile.setAttribute('onclick', `assignUserAndAddTarget(${userX.id}, "${userX.type}", ${userY.id}, "${userY.type}")`);
+        tile.setAttribute('oncontextmenu', `removeTarget(${userX.id}, "${userY.type}", '${userY.id}'); return false`)
+      }
+      else if (userX.type == "conference" && userY.type == "user") {
+        tile.setAttribute('onclick', `assignUserToConferenceProgrammatically(${userY.id}, ${userX.id}); return false`);
+        tile.setAttribute('oncontextmenu', `unassignUser(${userY.id}, ${userX.id})`)
+      }
+      tileRow.appendChild(tile);
+    }
+    row.appendChild(tileRow);
+
+    matrixGrid.appendChild(row);
+  }
+
+  refreshAllMatrixTiles();
+
 }
+
+async function assignUserAndAddTarget(userX_id, userX_type, userY_id, userY_type) {
+  await assignUserToConferenceProgrammatically(userX_id, userY_id); 
+  await addTargetProgrammatic(userX_id, userY_type, userY_id);
+}
+
+async function getAllChannels() {
+  const users       = await fetchJSON('/users');
+  const conferences = await fetchJSON('/conferences');
+  const feeds       = await fetchJSON('/feeds');
+  let channels = []
+  for (channel of users) { channel.type = "user"; channels.push(channel); }
+  for (channel of conferences) { channel.type = "conference"; channels.push(channel); }
+  for (channel of feeds) { channel.type = "feed"; channels.push(channel); }
+  return channels;
+}
+
+async function refreshAllMatrixTiles() {
+  const users       = await fetchJSON('/users');
+  const conferences = await fetchJSON('/conferences');
+  const feeds       = await fetchJSON('/feeds');
+  let channel_targets = {user: [], conference: [], feed: []}
+  for (const user of users) {
+    channel_targets.user[user.id] = await fetchJSON(`/users/${user.id}/targets`);
+  }
+  for (const conf of conferences) {
+    channel_targets.conference[conf.id] = await fetchJSON(`/conferences/${conf.id}/users`);
+  }
+
+  let channels = await getAllChannels();
+  for (const user of channels) {
+    for (const listener of channels) {
+      refreshMatrixTile(user.type, user.id, listener.type, listener.id, channel_targets)
+    }
+  }
+}
+
+async function refreshMatrixTile(source_type, source_id, listener_type, listener_id, channel_targets) {
+  const tile = document.getElementById(`matrix-tile-${source_id}-${listener_type}-${listener_id}`)
+  if (!tile) return;
+  tile.classList.remove('state-impossible');
+  tile.classList.remove('state-talking');
+  tile.classList.remove('state-listening');
+  if (
+       (source_type == "conference" && listener_type == "conference")
+    || (listener_id == source_id)
+  ) {
+    tile.classList.add('state-impossible');
+    return;
+  }
+  if (source_type == "user" && listener_type == "user") {
+    if (channel_targets.user[source_id].map(t => t.targetType == "user" ? t.targetId : -1).includes(listener_id)) {
+      tile.classList.add('state-talking');
+    }  
+    else if (channel_targets.user[listener_id].map(t => t.targetType == "user" ? t.targetId : -1).includes(source_id)) {
+      tile.classList.add('state-listening');
+    }
+  } 
+  else if (source_type == "conference" && listener_type == "user") {
+    if (channel_targets.conference[source_id].map(t => t.id).includes(listener_id)) {
+      tile.classList.add('state-talking');
+    }  
+  }
+  else if (source_type == "user" && listener_type == "conference") {
+    if (channel_targets.user[source_id].map(t => t.targetType == "conference" ? t.targetId : -1).includes(listener_id)) {
+      tile.classList.add('state-talking');
+    }
+    else if (channel_targets.conference[listener_id].map(t => t.id).includes(source_id)) {
+      tile.classList.add('state-listening');
+    }  
+  }
+
+}
+
+function truncate(input) {
+   if (input.length > 5) {
+      return input.substring(0, 5) + '...';
+   }
+   return input;
+};
+
 
 async function loadMdnsSettings() {
   const payload = await fetchJSON('/admin/settings/mdns');
@@ -1021,6 +1189,21 @@ window.addTarget = async function(userId) {
   const type = typeSelect?.value;
   const id = idSelect?.value;
   const prevIdIndex = idSelect?.selectedIndex ?? -1;
+  const success = await addTargetProgrammatic(userId, type, id);
+  if (success) {
+    const nextTypeSelect = document.getElementById(`add-target-type-${userId}`);
+    const nextIdSelect = document.getElementById(`add-target-id-${userId}`);
+    if (nextTypeSelect && type) {
+      nextTypeSelect.value = type;
+      nextTypeSelect.dispatchEvent(new Event('change'));
+    }
+    if (nextIdSelect) {
+      selectNextByIndex(nextIdSelect, prevIdIndex);
+    }
+  }
+};
+
+async function addTargetProgrammatic(userId, type, id) {
   try {
     const res = await authedFetch(`/users/${userId}/targets`, {
       method: 'POST',
@@ -1029,27 +1212,22 @@ window.addTarget = async function(userId) {
     });
     if (!res.ok) {
       showMessage('❌ Failed to add target', 'error', 'user');
+      return false;
     } else {
       // Refresh only that user’s target list
       const users = await fetchJSON('/users');
       const confs = await fetchJSON('/conferences');
       const feeds = await fetchJSON('/feeds');
       await loadUserTargets(userId, users, confs, feeds);
-      const nextTypeSelect = document.getElementById(`add-target-type-${userId}`);
-      const nextIdSelect = document.getElementById(`add-target-id-${userId}`);
-      if (nextTypeSelect && type) {
-        nextTypeSelect.value = type;
-        nextTypeSelect.dispatchEvent(new Event('change'));
-      }
-      if (nextIdSelect) {
-        selectNextByIndex(nextIdSelect, prevIdIndex);
-      }
+      await refreshAllMatrixTiles();
+      return true;
     }
   } catch (err) {
     showMessage('❌ Failed to add target', 'error', 'user');
     console.error(err);
+    return false;
   }
-};
+}
 
 // Called by each 🗑️ in the target list
 window.removeTarget = async function(userId, type, tid) {
@@ -1064,6 +1242,7 @@ window.removeTarget = async function(userId, type, tid) {
       const confs = await fetchJSON('/conferences');
       const feeds = await fetchJSON('/feeds');
       await loadUserTargets(userId, users, confs, feeds);
+      await refreshAllMatrixTiles();
     }
   } catch (err) {
     showMessage('❌ Failed to remove target', 'error', 'user');
@@ -1643,6 +1822,17 @@ window.assignUserToConference = async function(userId) {
   const sel = document.getElementById(`add-user-conf-${userId}`);
   const confId = sel.value;
   const prevIndex = sel?.selectedIndex ?? -1;
+  if (assignUserToConferenceProgrammatically(userId, confId)) {
+    await updateUserConferenceOptions(userId, confs, prevIndex);
+    const container = document.getElementById(`user-nested-${userId}`);
+    if (container?.classList.contains('is-open')) {
+      await toggleUserConfs(userId);
+      await toggleUserConfs(userId);
+    }
+  }
+};
+
+async function assignUserToConferenceProgrammatically(userId, confId) {
   try {
     const res = await authedFetch(`/conferences/${confId}/users/${userId}`, {
       method: 'POST'
@@ -1650,20 +1840,18 @@ window.assignUserToConference = async function(userId) {
     if (res.ok) {
       showMessage('✅ User assigned to conference', 'success', 'user');
       const confs = await fetchJSON('/conferences');
-      await updateUserConferenceOptions(userId, confs, prevIndex);
-      const container = document.getElementById(`user-nested-${userId}`);
-      if (container?.classList.contains('is-open')) {
-        await toggleUserConfs(userId);
-        await toggleUserConfs(userId);
-      }
+      await refreshAllMatrixTiles();
+      return true;
     } else {
       showMessage('❌ Failed to assign user to conference', 'error', 'user');
+      return false;
     }
   } catch (err) {
     showMessage('❌ Failed to assign user to conference', 'error', 'user');
     console.error(err);
+    return false;
   }
-};
+}
 
 window.assignConferenceParticipant = async function(confId) {
   const sel = document.getElementById(`add-conf-user-${confId}`);
@@ -1809,3 +1997,6 @@ window.addEventListener('keydown', (event) => {
 });
 
 ensureAdminSession();
+
+setTimeout(showAdminApp, 10);
+setTimeout(loadData, 20);

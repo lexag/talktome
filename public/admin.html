@@ -7,7 +7,7 @@
       content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"
     />
     <title>Admin Panel</title>
-    <link rel="stylesheet" href="/login.css" />
+    <link rel="stylesheet" href="login.css" />
     <style>
       :root {
         --bg: #0b1120;
@@ -57,7 +57,7 @@
 
       .admin-bar {
         padding: 1.25rem 2rem 0;
-        max-width: 1100px;
+        max-width: 1800px;
         margin: 0 auto;
         display: flex;
         justify-content: space-between;
@@ -76,7 +76,7 @@
 
       main {
         padding: 1.5rem 2rem 3rem;
-        max-width: 1100px;
+        max-width: 1800px;
         margin: 0 auto;
         display: grid;
         gap: 1.35rem;
@@ -1032,6 +1032,46 @@
           align-items: stretch;
         }
       }
+
+      .matrix-row, .matrix-tile-row {
+        display:flex;
+        flex-direction: row;
+        align-items: fill;
+        justify-content: center;
+      }
+
+      .matrix-row * {
+        flex: 1;
+      }
+
+      .vertical-name {
+        writing-mode: vertical-lr;
+        text-orientation: mixed;
+      }
+
+      .fixed-width-tile {
+        flex: 0.1;
+        display: inline;
+        text-align: end;
+        vertical-align: middle;
+        width: 20rem;
+      }
+
+      .matrix-tile {
+        background-color: var(--surface);
+      }
+
+      .matrix-tile.state-impossible {
+        background-color: var(--dark);
+      }
+
+      .matrix-tile.state-talking {
+        background-color: var(--danger);
+      }
+
+      .matrix-tile.state-listening {
+        background-color: var(--success);
+      }
     </style>
   </head>
   <body>
@@ -1094,6 +1134,7 @@
         </div>
       </section>
 
+
       <section class="card" aria-labelledby="conferences-heading">
         <div class="card-header card-header--toggleable">
           <div class="card-header__title">
@@ -1152,6 +1193,30 @@
           </div>
 
           <ul id="feed-list" class="item-list" aria-live="polite"></ul>
+        </div>
+      </section>
+
+
+      <section class="card" aria-labelledby="user-matrix-heading">
+        <div class="card-header card-header--toggleable">
+          <div class="card-header__title">
+            <button id="user-matrix-section-toggle" type="button" class="card-collapse-toggle" aria-expanded="true" aria-controls="user-matrix-section-body" aria-label="Collapse user-matrix section"></button>
+            <h2 id="user-matrix-heading">Matrix</h2>
+          </div>
+          <div class="card-header__actions">
+            <div id="conf-message" class="flash-message"></div>
+          </div>
+        </div>
+
+        <div id="user-matrix-section-body" class="card-section-body">
+          <div class="section-note">
+              Pick a user on the left. Reading across, green tiles indicate that they can hear the vertical user, and red that they can both hear and speak to the vertical user. 
+              Click on a grey tile to make it red. (In other words, if A should speak to B, find A on the left, go across to B and click.) Red tiles automatically infer green tiles in the other direction, i.e. when enabling A speaking to B, B auto-listens to A.
+              Following a conference across shows which users can speak in that conference. Following the same conference vertically shows which users can hear it.
+          </div>
+
+          <div id="user-matrix-grid"/>
+
         </div>
       </section>
 
