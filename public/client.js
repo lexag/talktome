@@ -4055,6 +4055,7 @@ let cachedOperatorTargets = null;
       const conferenceId = Number(entry.replyTargetId);
       if (!Number.isFinite(conferenceId)) return null;
       const conferenceKey = `conf-${conferenceId}`;
+      if (listenOnlyConferenceKeys.includes(conferenceKey)) return null;
       return {
         type: 'conference',
         id: conferenceId,
